@@ -73,7 +73,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:44px}
 .box{border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
 .box h3{font-size:16px}
 .small{font-size:13px;color:var(--mut);margin:0}
-.status{background:var(--panel);border-radius:10px;padding:14px 16px;font-size:15px}
+.status{background:var(--panel);border-radius:10px;padding:14px 16px;font-size:15px;border-left:4px solid transparent}
+.status.warn{border-left-color:var(--acc)}
+.btn:disabled{opacity:.5;cursor:default}
 .status b{font-family:Sora,sans-serif;font-size:22px;display:block;line-height:1.2;font-variant-numeric:tabular-nums}
 .status span{color:var(--mut)}
 #cmp h3{font-size:16px;margin-bottom:2px}
@@ -292,9 +294,10 @@ function search(o){
     }}
     ms+=performance.now()-t0;
     return res&&{res,path,ev:trunc?path.slice():ev,nodes,bt,ms,trunc};
-  },get nodes(){return nodes}};
+  },get nodes(){return nodes},stop(){return{res:'stopped',path,ev:trunc?path.slice():ev,nodes,bt,ms,trunc}}};
 }
-function runSearch(s,my,onDone,onTick){const go=()=>{if(my!==token)return;const r=s.step(25);if(r)onDone(r);else{onTick&&onTick();setTimeout(go,0)}};go()}
+let stopReq=false;
+function runSearch(s,my,onDone,onTick){const go=()=>{if(my!==token)return;if(stopReq){stopReq=false;onDone(s.stop());return}const r=s.step(25);if(r)onDone(r);else{onTick&&onTick();setTimeout(go,0)}};go()}
 
 /* ---------- board ---------- */
 function setup(n){
@@ -341,7 +344,7 @@ function render(){
   if(cur.length){const[x,y]=pts(cur[cur.length-1]);kn.style.display='';kn.style.transform=`translate(${x}px,${y}px)`}else kn.style.display='none';
   const sh=$('sheet');sh.innerHTML=cur.map((s,i)=>`<li${i===cur.length-1?' class="now"':''}><b>${i+1}</b>${nm(s)}</li>`).join('');sh.scrollTop=sh.scrollHeight;
   $('blkTxt').textContent=blk.size?`${blk.size} roadblock${blk.size>1?'s':''} (${[...blk].sort((a,b)=>a-b).map(nm).join(', ')}). The tour now covers ${TT} squares.`:`No roadblocks. Up to ${MAXB} allowed.`;
-  status();
+  status();setPlayBtn();
 }
 
 function status(){
@@ -364,12 +367,12 @@ function legal(){if(!up.length)return[];const v=new Set(up);return nb[up[up.leng
 
 /* ---------- watch mode: solve + compare ---------- */
 function solve(){
-  const my=++token;pause();events=[];ei=0;stack=[];btSeen=0;result=null;cmp=null;$('cmp').hidden=true;
+  const my=++token;stopReq=false;pause();events=[];ei=0;stack=[];btSeen=0;result=null;cmp=null;$('cmp').hidden=true;
   const alg=$('alg').value,closed=$('closed').checked,bl=new Set(blk);
-  const done=(ok,text,ev,info)=>{if(my!==token)return;searching=false;if(info)logRun({who:'Computer',n:N,k:bl.size,res:info.res,moves:info.nodes,ms:info.ms,alg});result={ok,text};events=ev;ei=0;stack=[];btSeen=0;$('scrub').max=events.length;showCmp();if(reduce){seek(events.length);render()}else play()};
+  const done=(ok,text,ev,info)=>{if(my!==token)return;searching=false;if(info)logRun({who:'Computer',n:N,k:bl.size,res:info.res,moves:info.nodes,ms:info.ms,alg});result={ok,text};events=ev;ei=0;stack=[];btSeen=0;$('scrub').max=events.length;showCmp();setPlayBtn();if(reduce){seek(events.length);render()}else{play();if(!playing){seek(events.length);render()}}};
   const pre=precheck(N,nb,start,bl,closed);
   if(pre)return done(false,pre,[start],{res:'pre',nodes:0,ms:0});
-  searching=true;render();$('big').textContent='Searching…';$('msg').textContent='';
+  searching=true;setPlayBtn();render();$('big').textContent='Searching…';$('msg').textContent='';
   const prog=s=>()=>{$('msg').textContent=`${s}…`};
   const main=base=>{
     let tot={nodes:0,bt:0,ms:0};
@@ -377,9 +380,9 @@ function solve(){
       const s=search({n:N,nbr:nb,st:s0,bl,alg,closed,limit:lim,record:true});
       runSearch(s,my,r=>{
         tot.nodes+=r.nodes;tot.bt+=r.bt;tot.ms+=r.ms;
-        if(r.res==='limit'&&closed&&!rot&&alg!=='naive'){
+        if(r.res==='limit'&&closed&&!rot&&alg!=='naive'&&!r.stopped){
           let best=-1,bd=9;for(let q=0;q<L;q++)if(!bl.has(q)&&q!==start){const d=nb[q].filter(y=>!bl.has(y)).length;if(d<bd){bd=d;best=q}}
-          if(best>=0)return attempt(best,2e7,true);
+          if(best>=0)return attempt(best,5e6,true);
         }
         const stats=`${fmt(tot.nodes)} moves tried, ${fmt(tot.bt)} backtracks.`;
         let text,ev=r.ev;
@@ -388,17 +391,18 @@ function solve(){
         else if(r.res==='dead')text=`Warnsdorff's rule got stuck after ${r.path.length} of ${T()} squares. Switch to “Warnsdorff + backtracking” to rescue it.`;
         else if(r.res==='notclosed')text='Warnsdorff’s rule covered every square, but the last one isn’t a knight’s move from the start, so the tour isn’t closed.';
         else if(r.res==='imp')text=`No tour exists from ${nm(start)}${bl.size?' with these roadblocks':''}. The search checked every possibility. ${stats}`;
-        else text=`Gave up after ${stats} Try Warnsdorff + backtracking, or fewer roadblocks.`;
+        else if(r.res==='stopped')text=`Stopped after ${stats} Press Play to watch the search up to that point.`;
+        else text=`Gave up after ${stats} This layout is very hard, or has no route that the quick checks can spot. Press Play to watch the search so far, or move a roadblock.`;
         if(base)cmp={base,blk:{...tot,res:r.res},n:bl.size};
         done(r.res==='ok',text,ev,{res:r.res,nodes:tot.nodes,ms:tot.ms});
       },()=>{$('msg').textContent=`${fmt(tot.nodes+s.nodes)} moves tried so far…`});
     };
-    attempt(start,closed?1.5e6:2e7,false);
+    attempt(start,closed?1.5e6:5e6,false);
   };
   if(!bl.size)return main(null);
   if(precheck(N,nb,start,new Set(),closed)){main({res:'imp',nodes:0,bt:0,ms:0});return}
   const b=search({n:N,nbr:nb,st:start,bl:new Set(),alg,closed,limit:2e6,record:false});
-  runSearch(b,my,r=>main({res:r.res,nodes:r.nodes,bt:r.bt,ms:r.ms}),prog('Measuring the board without roadblocks'));
+  runSearch(b,my,r=>r.res==='stopped'?done(false,'Search stopped. Press a square or change a setting to search again.',[start]):main({res:r.res,nodes:r.nodes,bt:r.bt,ms:r.ms}),prog('Measuring the board without roadblocks'));
 }
 
 function showCmp(){
@@ -422,8 +426,14 @@ function unapply(e){if(e>=0)stack.pop();else{stack.push(-e-1);btSeen--}}
 function seek(t){t=Math.max(0,Math.min(events.length,t));while(ei<t)apply(events[ei++]);while(ei>t)unapply(events[--ei]);$('scrub').value=ei}
 const spd=()=>10**(+$('speed').value/100*3.6);
 function showSpd(){const v=spd();$('spdTxt').textContent=`· ${v<10?v.toFixed(1):fmt(v)} moves/sec`}
-function play(){if(searching||!events.length)return;if(ei>=events.length)seek(0);playing=true;acc=0;lastT=performance.now();$('playBtn').textContent='Pause';requestAnimationFrame(tick)}
-function pause(){playing=false;$('playBtn').textContent='Play'}
+function play(){if(searching||events.length<2)return;if(ei>=events.length)seek(0);playing=true;acc=0;lastT=performance.now();setPlayBtn();requestAnimationFrame(tick)}
+function pause(){playing=false;setPlayBtn()}
+function setPlayBtn(){
+  const b=$('playBtn'),none=!searching&&events.length<2;
+  b.textContent=searching?'Stop search':none?'Nothing to replay':playing?'Pause':ei>=events.length&&events.length?'Replay':'Play';
+  b.disabled=none;['first','back','fwd','last','scrub'].forEach(id=>$(id).disabled=searching||none);
+  $('status').classList.toggle('warn',!searching&&!!result&&!result.ok&&mode==='watch');
+}
 function tick(t){if(!playing)return;acc+=Math.min(t-lastT,100)*spd()/1000;lastT=t;const n=Math.floor(acc);acc-=n;if(n){seek(ei+n);render()}if(ei>=events.length){pause();render();return}requestAnimationFrame(tick)}
 
 function setMode(m){
@@ -467,7 +477,7 @@ function randomBlocks(){
   }while(++tries<150&&(st!==null?precheck(N,nb,st,b,closed):![...Array(L).keys()].some(q=>!b.has(q)&&!precheck(N,nb,q,b,closed))));
   blk=b;blocksChanged();
 }
-$('rBlk').onclick=randomBlocks;
+$('rBlk').onclick=randomBlocks;$('nBlk').onchange=()=>{if(variant==='road')randomBlocks()};
 function resetPlay(){up=[];pt0=null;pt1=null;pMoves=0;pUndo=0;pDone=false}
 function setVariant(v){
   if(v===variant)return;variant=v;
@@ -480,7 +490,7 @@ function setVariant(v){
 $('vClassic').onclick=()=>setVariant('classic');$('vRoad').onclick=()=>setVariant('road');
 const clock=ms=>{const t=Math.max(0,Math.floor(ms/1000));return`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
 setInterval(()=>{if(mode==='play'&&pt0&&!pDone)status()},1000);
-const RES={ok:'Tour found',pre:'No route (instant proof)',imp:'No route (full search)',limit:'Gave up',dead:'Stuck',notclosed:'Not closed',done:'Finished',closed:'Finished, closed'};
+const RES={ok:'Tour found',pre:'No route (instant proof)',imp:'No route (full search)',limit:'Gave up',stopped:'Stopped',dead:'Stuck',notclosed:'Not closed',done:'Finished',closed:'Finished, closed'};
 const ALG={wb:'Warnsdorff + backtracking',greedy:'Warnsdorff only',naive:'Plain backtracking'};
 function logRun(r){hist.unshift({...r,at:Date.now()});hist=hist.slice(0,40);try{localStorage.setItem('kt-runs',JSON.stringify(hist))}catch(e){}drawHist()}
 function drawHist(){
@@ -505,7 +515,7 @@ function drawHist(){
 }
 $('clrHist').onclick=()=>{hist=[];try{localStorage.removeItem('kt-runs')}catch(e){}drawHist()};
 $('xBlk').onclick=()=>{blk=new Set();blocksChanged()};
-$('playBtn').onclick=()=>playing?pause():play();
+$('playBtn').onclick=()=>{if(searching){stopReq=true;$('playBtn').textContent='Stopping…';return}playing?pause():play()};
 $('first').onclick=()=>{pause();seek(0);render()};$('last').onclick=()=>{pause();seek(events.length);render()};
 $('back').onclick=()=>{pause();seek(ei-1);render()};$('fwd').onclick=()=>{pause();seek(ei+1);render()};
 $('scrub').oninput=()=>{pause();seek(+$('scrub').value);render()};
