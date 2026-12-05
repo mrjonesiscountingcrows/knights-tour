@@ -17,3 +17,12 @@ Each version is a single HTML file with no build step. Open it in a browser, or 
 ## Versions
 
 Each version is also tagged in git (`v1.0`, `v2.0`), so you can always get back to the exact files.
+
+## Videos
+
+Short square videos (1080×1080, about 30 seconds, no sound) made for LinkedIn:
+
+- [`videos/knights-tour.mp4`](videos/knights-tour.mp4): tours on boards from 5×5 to 12×12 from random starts.
+- [`videos/knights-tour-roadblocks.mp4`](videos/knights-tour-roadblocks.mp4): how roadblocks change the search, with results from 225 random layouts.
+
+The scripts that made them are in [`videos/scripts/`](videos/scripts/). They need Python with Pillow, ffmpeg and Node.js.
