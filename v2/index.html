@@ -27,8 +27,8 @@ header h1{font-size:clamp(32px,4.4vw,48px);font-weight:700}
 header p{margin:10px 0 0;color:var(--mut);max-width:66ch;font-size:17px}
 </style>
 <header class="band"><div class="wrap">
-<h1>Knight's Tour with roadblocks</h1>
-<p>A knight's tour is a route that visits every square exactly once. Drop roadblocks on the board, the way closures disrupt a delivery route, and see how much harder the route becomes to plan.</p>
+<h1>Knight's Tour: classic or with roadblocks</h1>
+<p>A knight's tour is a route that visits every square exactly once. Play the classic board, or drop roadblocks on it the way closures disrupt a delivery route, then compare how long each takes, for you and for the computer.</p>
 </div></header>
 
 <style>
@@ -60,6 +60,7 @@ main.band{padding-top:12px}
 .tabs,.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:10px;padding:4px;gap:4px}
 .tabs button,.seg button{min-height:44px;border:0;border-radius:8px;background:transparent;font-weight:600;cursor:pointer}
 .seg button{font-weight:500;font-size:15px}
+.var{background:transparent;padding:0;gap:8px}.var button{border:1px solid var(--line);font-size:16px}.var button[aria-pressed=true]{background:var(--acc)!important;border-color:var(--acc);color:var(--accink)}
 .tabs button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 label.f{display:grid;gap:4px;font-size:13px;color:var(--mut);font-weight:500;flex:1 1 130px}
@@ -91,6 +92,10 @@ h3.sm{font-size:15px;margin-bottom:6px}
 #sheet:empty::before{content:"Moves will appear here.";color:var(--mut);padding:4px}
 </style>
 <section class="panel" aria-label="Controls">
+<div class="tabs var" role="group" aria-label="Board type">
+<button id="vClassic" aria-pressed="true">Classic board</button>
+<button id="vRoad" aria-pressed="false">With roadblocks</button>
+</div>
 <div class="tabs" role="group" aria-label="Mode">
 <button id="tWatch" aria-pressed="true">Watch the computer</button>
 <button id="tPlay" aria-pressed="false">Try it yourself</button>
@@ -104,7 +109,7 @@ h3.sm{font-size:15px;margin-bottom:6px}
 <button class="btn" id="rand">Random start</button>
 </div>
 
-<div class="box">
+<div class="box" id="blkBox" hidden>
 <h3>Roadblocks</h3>
 <div class="seg" role="group" aria-label="What clicking a square does">
 <button id="cStart" aria-pressed="true"><span class="watch">Click sets the start</span><span class="play" hidden>Click moves the knight</span></button>
@@ -116,6 +121,7 @@ h3.sm{font-size:15px;margin-bottom:6px}
 <button class="btn" id="xBlk">Clear</button>
 </div>
 <p class="small" id="blkTxt">No roadblocks. Up to 10 allowed.</p>
+<p class="small">Random roadblocks always leave a possible route. Click squares yourself to build tougher, or impossible, layouts.</p>
 </div>
 
 <div class="status" id="status" aria-live="polite"><b id="big">—</b><span id="msg"></span></div>
@@ -164,6 +170,25 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;whit
 th{font-weight:600;font-size:13px;color:var(--mut)}th:first-child,td:first-child{text-align:left}
 #prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 </style>
+<style>
+.runs h2{font-size:clamp(24px,3vw,34px);margin-bottom:10px}
+.runs .lead{max-width:70ch;margin:0 0 16px;color:var(--mut)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-bottom:16px}
+.sum div{background:var(--panel);border-radius:12px;padding:14px 16px}
+.sum h3{font-size:15px;margin-bottom:8px}
+.sum p{margin:0;display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
+.sum p span{color:var(--mut)}.sum p b{font-weight:600;white-space:nowrap}
+#hist td.you{font-weight:600}
+.runs th:nth-child(-n+4),.runs td:nth-child(-n+4){text-align:left}
+</style>
+<section class="band runs"><div class="wrap">
+<h2>Compare runs</h2>
+<p class="lead">Every search the computer runs and every tour you finish in “Try it yourself” is logged here, so you can compare classic boards with roadblocked ones. Your log is saved in this browser only.</p>
+<div class="sum" id="sum"></div>
+<div class="scroll"><table><thead><tr><th>Who</th><th>Board</th><th>Roadblocks</th><th>Result</th><th>Moves</th><th>Time</th></tr></thead><tbody id="hist"></tbody></table></div>
+<p class="small" style="margin-top:8px">Moves: for the computer, moves tried while searching; for you, moves made, counting the ones you undid. <button class="btn" id="clrHist" style="margin-left:8px;min-height:36px">Clear log</button></p>
+</div></section>
+
 <section class="band exp"><div class="wrap">
 <h2>Disruption experiment</h2>
 <p class="lead">For each number of roadblocks, the computer drops them on random squares, picks a random start, and searches for a tour. It uses the board size, method and closed-tour setting chosen above. With “Keep colours balanced” on, roadblocks are split evenly between light and dark squares, so the experiment measures search effort instead of mostly hitting layouts that the colour rule rules out.</p>
@@ -214,6 +239,8 @@ let N=8,L=64,nb=[],start=56,mode='watch',click='start';
 let blk=new Set();
 let events=[],ei=0,stack=[],btSeen=0,playing=false,acc=0,lastT=0,result=null,token=0,searching=false,cmp=null;
 let up=[],hint=-1,cells=[];
+let variant='classic',savedBlk=new Set(),hist=[],pt0=null,pt1=null,pMoves=0,pUndo=0,pDone=false;
+try{hist=JSON.parse(localStorage.getItem('kt-runs')||'[]');if(!Array.isArray(hist))hist=[]}catch(e){hist=[]}
 const sv=$('board');
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const fms=n=>n<10?n.toFixed(1)+' ms':n<1000?Math.round(n)+' ms':(n/1000).toFixed(1)+' s';
@@ -321,8 +348,8 @@ function status(){
   const big=$('big'),msg=$('msg'),TT=T();
   if(mode==='play'){
     if(!up.length){big.textContent='Your move';msg.textContent='Click an open square to place the knight.';return}
-    const lg=legal();big.textContent=`${up.length} of ${TT} squares`;
-    if(up.length===TT)msg.textContent=nb[up[TT-1]].includes(up[0])?'Perfect: a closed tour! The knight can hop straight back to the start.':'You did it: a complete tour around the roadblocks!';
+    const lg=legal();big.textContent=`${up.length} of ${TT} squares · ${clock((pt1||performance.now())-pt0)}`;
+    if(up.length===TT)msg.textContent=nb[up[TT-1]].includes(up[0])?'Perfect: a closed tour! The knight can hop straight back to the start.':(blk.size?'You did it: a complete tour around the roadblocks!':'You did it: a complete tour!')+' Your time is in the log below.';
     else if(!lg.length)msg.textContent='Stuck: no open square is in reach. Undo a few moves or start over.';
     else msg.textContent=`Dots mark the ${lg.length} legal move${lg.length>1?'s':''}. Hint uses Warnsdorff's rule.`;
     return;
@@ -339,9 +366,9 @@ function legal(){if(!up.length)return[];const v=new Set(up);return nb[up[up.leng
 function solve(){
   const my=++token;pause();events=[];ei=0;stack=[];btSeen=0;result=null;cmp=null;$('cmp').hidden=true;
   const alg=$('alg').value,closed=$('closed').checked,bl=new Set(blk);
-  const done=(ok,text,ev)=>{if(my!==token)return;searching=false;result={ok,text};events=ev;ei=0;stack=[];btSeen=0;$('scrub').max=events.length;showCmp();if(reduce){seek(events.length);render()}else play()};
+  const done=(ok,text,ev,info)=>{if(my!==token)return;searching=false;if(info)logRun({who:'Computer',n:N,k:bl.size,res:info.res,moves:info.nodes,ms:info.ms,alg});result={ok,text};events=ev;ei=0;stack=[];btSeen=0;$('scrub').max=events.length;showCmp();if(reduce){seek(events.length);render()}else play()};
   const pre=precheck(N,nb,start,bl,closed);
-  if(pre)return done(false,pre,[start]);
+  if(pre)return done(false,pre,[start],{res:'pre',nodes:0,ms:0});
   searching=true;render();$('big').textContent='Searching…';$('msg').textContent='';
   const prog=s=>()=>{$('msg').textContent=`${s}…`};
   const main=base=>{
@@ -363,7 +390,7 @@ function solve(){
         else if(r.res==='imp')text=`No tour exists from ${nm(start)}${bl.size?' with these roadblocks':''}. The search checked every possibility. ${stats}`;
         else text=`Gave up after ${stats} Try Warnsdorff + backtracking, or fewer roadblocks.`;
         if(base)cmp={base,blk:{...tot,res:r.res},n:bl.size};
-        done(r.res==='ok',text,ev);
+        done(r.res==='ok',text,ev,{res:r.res,nodes:tot.nodes,ms:tot.ms});
       },()=>{$('msg').textContent=`${fmt(tot.nodes+s.nodes)} moves tried so far…`});
     };
     attempt(start,closed?1.5e6:2e7,false);
@@ -421,20 +448,62 @@ sv.addEventListener('click',e=>{
   if(blk.has(sq))return shake();
   if(mode==='watch'){start=sq;solve();return}
   hint=-1;
-  if(!up.length)up=[sq];else if(legal().includes(sq))up.push(sq);else shake();
+  if(!up.length){up=[sq];pt0=performance.now();pt1=null;pMoves=1;pUndo=0;pDone=false}
+  else if(legal().includes(sq)){up.push(sq);pMoves++}else shake();
+  if(up.length===T()&&!pDone){pDone=true;pt1=performance.now();logRun({who:'You',n:N,k:blk.size,res:nb[up[up.length-1]].includes(up[0])?'closed':'done',moves:pMoves,undos:pUndo,ms:pt1-pt0})}
   render();
 });
 $('tWatch').onclick=()=>setMode('watch');$('tPlay').onclick=()=>setMode('play');
 $('cStart').onclick=()=>setClick('start');$('cBlock').onclick=()=>setClick('block');
-$('size').onchange=()=>{setup(+$('size').value);start=(N-1)*N;blk=new Set();up=[];hint=-1;solve();render()};
+$('size').onchange=()=>{setup(+$('size').value);start=(N-1)*N;blk=new Set();savedBlk=new Set();resetPlay();hint=-1;if(variant==='road')randomBlocks();else{solve();render()}};
 $('alg').onchange=solve;$('closed').onchange=solve;
 $('rand').onclick=()=>{const open=[...Array(L).keys()].filter(q=>!blk.has(q));start=open[Math.floor(Math.random()*open.length)];solve()};
-$('rBlk').onclick=()=>{
-  const k=+$('nBlk').value,keep=new Set(mode==='watch'?[start]:up);
-  const pool=[...Array(L).keys()].filter(q=>!keep.has(q));blk=new Set();
-  while(blk.size<k&&pool.length)blk.add(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
-  blocksChanged();
-};
+function randomBlocks(){
+  const k=+$('nBlk').value,keep=new Set(mode==='watch'?[start]:up),closed=$('closed').checked;
+  const st=mode==='watch'?start:up.length?up[0]:null;let b,tries=0;
+  do{
+    const pool=[...Array(L).keys()].filter(q=>!keep.has(q));b=new Set();
+    while(b.size<k&&pool.length)b.add(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+  }while(++tries<150&&(st!==null?precheck(N,nb,st,b,closed):![...Array(L).keys()].some(q=>!b.has(q)&&!precheck(N,nb,q,b,closed))));
+  blk=b;blocksChanged();
+}
+$('rBlk').onclick=randomBlocks;
+function resetPlay(){up=[];pt0=null;pt1=null;pMoves=0;pUndo=0;pDone=false}
+function setVariant(v){
+  if(v===variant)return;variant=v;
+  $('vClassic').setAttribute('aria-pressed',v==='classic');$('vRoad').setAttribute('aria-pressed',v==='road');
+  $('blkBox').hidden=v!=='road';resetPlay();hint=-1;
+  if(v==='classic'){savedBlk=blk;blk=new Set();setClick('start');blocksChanged()}
+  else if(savedBlk.size){blk=new Set([...savedBlk].filter(q=>q!==start));blocksChanged()}
+  else randomBlocks();
+}
+$('vClassic').onclick=()=>setVariant('classic');$('vRoad').onclick=()=>setVariant('road');
+const clock=ms=>{const t=Math.max(0,Math.floor(ms/1000));return`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
+setInterval(()=>{if(mode==='play'&&pt0&&!pDone)status()},1000);
+const RES={ok:'Tour found',pre:'No route (instant proof)',imp:'No route (full search)',limit:'Gave up',dead:'Stuck',notclosed:'Not closed',done:'Finished',closed:'Finished, closed'};
+const ALG={wb:'Warnsdorff + backtracking',greedy:'Warnsdorff only',naive:'Plain backtracking'};
+function logRun(r){hist.unshift({...r,at:Date.now()});hist=hist.slice(0,40);try{localStorage.setItem('kt-runs',JSON.stringify(hist))}catch(e){}drawHist()}
+function drawHist(){
+  const tb=$('hist');tb.innerHTML='';
+  if(!hist.length){tb.innerHTML='<tr><td colspan="6" style="text-align:left;color:var(--mut)">Nothing yet. Pick a start square, or finish a tour in “Try it yourself”.</td></tr>'}
+  for(const r of hist){
+    const tr=document.createElement('tr');
+    const cells=[r.who,`${r.n} × ${r.n}`,r.k?String(r.k):'none (classic)',(RES[r.res]||String(r.res))+(r.who==='Computer'&&r.alg&&r.res!=='pre'?` · ${ALG[r.alg]||''}`:''),
+      r.who==='You'?`${fmt(r.moves)}${r.undos?` (${r.undos} undone)`:''}`:r.res==='pre'?'—':fmt(r.moves),r.who==='You'?clock(r.ms):r.res==='pre'?'instant':fms(r.ms)];
+    cells.forEach((c,i)=>{const td=document.createElement('td');td.textContent=c;if(i===0&&r.who==='You')td.className='you';tr.appendChild(td)});
+    tb.appendChild(tr);
+  }
+  const sum=$('sum');sum.innerHTML='';
+  const box=(title,lines)=>{const d=document.createElement('div');const h=document.createElement('h3');h.textContent=title;d.appendChild(h);
+    lines.forEach(([a,b])=>{const p=document.createElement('p');const sa=document.createElement('span');sa.textContent=a;const sb=document.createElement('b');sb.textContent=b;p.append(sa,sb);d.appendChild(p)});sum.appendChild(d)};
+  const med=a=>{const s=a.slice().sort((x,y)=>x-y);return s.length?s[Math.floor((s.length-1)/2)]:null};
+  const you=hist.filter(r=>r.who==='You'&&r.n===N),comp=hist.filter(r=>r.who==='Computer'&&r.n===N&&r.res==='ok');
+  const best=k=>{const a=you.filter(r=>k?r.k>0:r.k===0).map(r=>r.ms);return a.length?clock(Math.min(...a)):'no tours yet'};
+  const cm=k=>{const a=comp.filter(r=>k?r.k>0:r.k===0);return a.length?`${fms(med(a.map(r=>r.ms)))} · ${fmt(med(a.map(r=>r.moves)))} moves`:'no runs yet'};
+  box(`Your best time, ${N} × ${N}`,[['Classic',best(0)],['With roadblocks',best(1)]]);
+  box(`Computer, ${N} × ${N} (median of tours found)`,[['Classic',cm(0)],['With roadblocks',cm(1)]]);
+}
+$('clrHist').onclick=()=>{hist=[];try{localStorage.removeItem('kt-runs')}catch(e){}drawHist()};
 $('xBlk').onclick=()=>{blk=new Set();blocksChanged()};
 $('playBtn').onclick=()=>playing?pause():play();
 $('first').onclick=()=>{pause();seek(0);render()};$('last').onclick=()=>{pause();seek(events.length);render()};
@@ -442,7 +511,7 @@ $('back').onclick=()=>{pause();seek(ei-1);render()};$('fwd').onclick=()=>{pause(
 $('scrub').oninput=()=>{pause();seek(+$('scrub').value);render()};
 $('speed').oninput=showSpd;
 ['oNum','oPath','oOnw'].forEach(id=>$(id).onchange=render);
-$('undo').onclick=()=>{up.pop();hint=-1;render()};$('reset').onclick=()=>{up=[];hint=-1;render()};
+$('undo').onclick=()=>{if(up.length){up.pop();pUndo++}if(!up.length)resetPlay();hint=-1;render()};$('reset').onclick=()=>{resetPlay();hint=-1;render()};
 $('hintBtn').onclick=()=>{const lg=legal();if(!lg.length){hint=-1;render();return}const v=new Set(up),d=y=>nb[y].filter(z=>!v.has(z)&&!blk.has(z)).length;hint=lg.slice().sort((a,b)=>d(a)-d(b))[0];render()};
 document.addEventListener('keydown',e=>{
   if(mode!=='watch'||/INPUT|SELECT|BUTTON/.test(e.target.tagName))return;
@@ -536,7 +605,7 @@ function drawChart(){
 const ro=new ResizeObserver(drawChart);ro.observe(svc);
 $('runExp').onclick=runExp;
 
-setup(8);showSpd();render();solve();drawChart();
+setup(8);showSpd();render();solve();drawChart();drawHist();
 }
 </script>
 </body></html>
