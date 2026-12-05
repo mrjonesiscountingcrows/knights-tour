@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knight's Tour</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111316);--ink:light-dark(#15171a,#eceae6);--mut:light-dark(#5a616b,#9ca3ad);--line:light-dark(#dde2e8,#2a2f37);--acc:light-dark(#d93a24,#ff5f45)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,sans-serif;padding:clamp(28px,6vw,72px) max(5vw,16px)}
+main{max-width:720px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 10px}
+p{color:var(--mut);margin:0 0 28px}
+a.card{display:block;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px;color:inherit;text-decoration:none}
+a.card:hover,a.card:focus-visible{border-color:var(--acc)}
+a.card b{display:block;font-size:20px;margin-bottom:4px}a.card span{color:var(--mut)}
+</style></head><body><main>
+<h1>Knight's Tour</h1>
+<p>Can a knight visit every square of a board exactly once? Two versions of an interactive visualizer.</p>
+<a class="card" href="v1/index.html"><b>Version 1: the classic tour</b><span>Watch Warnsdorff's rule and backtracking find tours on boards from 5×5 to 12×12, or try it yourself.</span></a>
+<a class="card" href="v2/index.html"><b>Version 2: roadblocks</b><span>Block squares like road closures and measure how much harder the route gets to plan.</span></a>
+</main></body></html>

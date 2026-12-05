@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knight's Tour Visualizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, exact puzzle tool — the board does the talking.
+   IDEA: a chessboard beside a player's scoresheet, filling in move by move.
+   PICTURE: the live board; squares warm from pale to deep vermilion as the tour ages, a thread traces the path.
+   COLOUR and TYPE: white / slate-blue board / vermilion accent; Sora headings, IBM Plex Sans body.
+   LAYOUT: title band, then board left and controls + scoresheet right; stacks under 820px; notes below. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111316);--ink:light-dark(#15171a,#eceae6);--mut:light-dark(#5a616b,#9ca3ad);--line:light-dark(#dde2e8,#2a2f37);--panel:light-dark(#f3f5f8,#181b20);--l:light-dark(#e4e8ee,#2e343d);--d:light-dark(#a9b6c6,#1c2026);--acc:light-dark(#d93a24,#ff5f45);--accink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,system-ui,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header.band{padding-bottom:12px}
+header h1{font-size:clamp(32px,4.4vw,48px);font-weight:700}
+header p{margin:10px 0 0;color:var(--mut);max-width:62ch;font-size:17px}
+</style>
+<header class="band"><div class="wrap">
+<h1>Knight's Tour</h1>
+<p>Can a knight land on every square of a chessboard exactly once? Watch a computer search for the answer, or try it yourself.</p>
+</div></header>
+
+<style>
+main.band{padding-top:12px}
+.stage{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:clamp(20px,3vw,44px);align-items:start}
+@media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr)}}
+.boardwrap{width:100%;max-width:680px;aspect-ratio:1;justify-self:center;position:relative}
+#board{width:100%;height:100%;display:block;border-radius:8px;box-shadow:0 1px 0 var(--line),0 18px 40px -22px rgba(20,30,50,.45);cursor:pointer;user-select:none;-webkit-user-select:none}
+#board .sh{fill:var(--acc)}
+#board .num{paint-order:stroke;stroke:var(--l);stroke-width:.06px;stroke-opacity:.0;font:600 .34px "IBM Plex Sans",sans-serif;fill:var(--ink);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#board .num.on{fill:var(--accink)}
+#board .onw{font:500 .27px "IBM Plex Sans",sans-serif;fill:var(--mut);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#board .co{font:500 .16px "IBM Plex Sans",sans-serif;fill:var(--ink);opacity:.5;pointer-events:none}
+#path{fill:none;stroke:var(--ink);stroke-opacity:.42;stroke-width:.045;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#close{fill:none;stroke:var(--acc);stroke-width:.06;stroke-dasharray:.14 .1;pointer-events:none}
+#kn{transition:transform .14s ease-out;pointer-events:none}
+#kn circle{fill:var(--ink)}#kn text{fill:var(--bg);font:.5px sans-serif;text-anchor:middle;dominant-baseline:central}
+.mv{fill:none;stroke:var(--acc);stroke-width:.06;pointer-events:none}
+.hint{fill:var(--acc);fill-opacity:.25;stroke:var(--acc);stroke-width:.05;pointer-events:none}
+.startmk{fill:none;stroke:var(--acc);stroke-width:.06;pointer-events:none}
+.bad{animation:shake .25s}@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+</style>
+<main class="band"><div class="wrap stage">
+<div class="boardwrap"><svg id="board" role="img" aria-label="Chessboard showing the knight's tour"></svg></div>
+
+<style>
+.panel{display:grid;gap:18px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:10px;padding:4px;gap:4px}
+.tabs button{min-height:44px;border:0;border-radius:8px;background:transparent;font-weight:600;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mut);font-weight:500;flex:1 1 130px}
+select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.btn{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-weight:500}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accink);font-weight:600;min-width:96px}
+.btn:disabled{opacity:.45;cursor:default}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+.status{background:var(--panel);border-radius:10px;padding:14px 16px;font-size:15px}
+.status b{font-family:Sora,sans-serif;font-size:22px;display:block;line-height:1.2;font-variant-numeric:tabular-nums}
+.status span{color:var(--mut)}
+.toggles{display:flex;flex-wrap:wrap;gap:4px 18px;border-top:1px solid var(--line);padding-top:6px}
+h3.sm{font-size:15px;margin-bottom:6px}
+#sheet{list-style:none;margin:0;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:4px;max-height:220px;overflow-y:auto;background:var(--panel);border-radius:10px;font-variant-numeric:tabular-nums;font-size:14px}
+#sheet li{padding:3px 6px;border-radius:5px;white-space:nowrap}
+#sheet li b{color:var(--mut);font-weight:500;margin-right:5px;font-size:12px}
+#sheet li.now{background:var(--acc);color:var(--accink)}#sheet li.now b{color:var(--accink)}
+#sheet:empty::before{content:"Moves will appear here.";color:var(--mut);padding:4px}
+[hidden]{display:none!important}
+</style>
+<section class="panel" aria-label="Controls">
+<div class="tabs" role="group" aria-label="Mode">
+<button id="tWatch" aria-pressed="true">Watch the computer</button>
+<button id="tPlay" aria-pressed="false">Try it yourself</button>
+</div>
+<div class="row">
+<label class="f" style="flex:0 1 120px">Board size<select id="size"><option value="5">5 × 5</option><option value="6">6 × 6</option><option value="7">7 × 7</option><option value="8" selected>8 × 8</option><option value="10">10 × 10</option><option value="12">12 × 12</option></select></label>
+<label class="f watch">Method<select id="alg"><option value="wb" selected>Warnsdorff + backtracking</option><option value="greedy">Warnsdorff's rule only</option><option value="naive">Plain backtracking</option></select></label>
+</div>
+<div class="row watch">
+<label class="chk"><input type="checkbox" id="closed"> Closed tour (ends a knight's move from the start)</label>
+<button class="btn" id="rand">Random start</button>
+</div>
+<div class="status" id="status" aria-live="polite"><b id="big">—</b><span id="msg"></span></div>
+<div class="watch">
+<div class="row">
+<button class="btn" id="first" aria-label="Go to start">⏮</button>
+<button class="btn" id="back" aria-label="Step back">◀</button>
+<button class="btn pri" id="playBtn">Play</button>
+<button class="btn" id="fwd" aria-label="Step forward">▶</button>
+<button class="btn" id="last" aria-label="Go to end">⏭</button>
+</div>
+<label class="f" style="margin-top:6px">Position in search<input type="range" id="scrub" min="0" max="0" value="0"></label>
+<label class="f"><span>Speed <span id="spdTxt"></span></span><input type="range" id="speed" min="0" max="100" value="38"></label>
+</div>
+<div class="row play" hidden>
+<button class="btn" id="undo">Undo</button>
+<button class="btn" id="hintBtn">Hint</button>
+<button class="btn" id="reset">Start over</button>
+</div>
+<div class="toggles">
+<label class="chk"><input type="checkbox" id="oNum" checked> Move numbers</label>
+<label class="chk"><input type="checkbox" id="oPath" checked> Path</label>
+<label class="chk"><input type="checkbox" id="oOnw"> Onward-move counts</label>
+</div>
+<div><h3 class="sm">Scoresheet</h3><ol id="sheet"></ol></div>
+<p style="margin:0;font-size:13px;color:var(--mut)">Click any square to start there. Keys: Space plays or pauses, ← and → step.</p>
+</section>
+</div></main>
+
+<style>
+.notes{border-top:1px solid var(--line)}
+.notes h2{font-size:clamp(24px,3vw,32px);margin-bottom:18px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:clamp(18px,3vw,40px)}
+.cols h3{font-size:18px;margin-bottom:8px}.cols p{margin:0 0 10px;max-width:62ch}
+</style>
+<section class="band notes"><div class="wrap">
+<h2>How the search works</h2>
+<div class="cols">
+<div><h3>The puzzle</h3><p>A knight moves in an L: two squares one way, one square sideways. A tour visits every square exactly once. If the last square is a knight's move from the first, the tour is <em>closed</em> and can loop forever.</p><p>Square boards from 5 × 5 up have open tours, and closed tours exist on even boards from 6 × 6. On odd boards a closed tour is impossible. Because the knight changes square colour on every move, an odd-board tour must also start on the colour of the corners.</p></div>
+<div><h3>Warnsdorff's rule (1823)</h3><p>Always jump to the square with the <em>fewest</em> onward moves. Awkward squares like corners and edges get visited before they're cut off. Turn on “Onward-move counts” to see the numbers the rule compares.</p><p>On its own the rule is fast but can still walk into a dead end. Try 7 × 7 or a closed tour to watch it fail.</p></div>
+<div><h3>Backtracking</h3><p>When the knight gets stuck, step back and try the next option. Plain backtracking tries moves in a fixed order and can take an astronomically long time on bigger boards. Combining it with Warnsdorff's ordering usually finds a tour almost instantly.</p><p>The replay shows every forward move and every retreat, so you can watch the search change its mind.</p></div>
+</div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const FILES='abcdefghijkl',K=[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const NS='http://www.w3.org/2000/svg';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let N=8,L=64,nb=[],start=56,mode='watch';
+let events=[],ei=0,stack=[],btSeen=0,playing=false,acc=0,lastT=0,result=null,token=0,searching=false;
+let up=[],hint=-1;
+let cells=[];
+const sv=$('board');
+const fmt=n=>n.toLocaleString('en-US');
+const nm=s=>FILES[s%N]+(N-Math.floor(s/N));
+const rc=s=>[Math.floor(s/N),s%N];
+
+function setup(n){
+  N=n;L=N*N;nb=[];
+  for(let s=0;s<L;s++){const[r,c]=rc(s);nb.push(K.map(([a,b])=>[r+a,c+b]).filter(([y,x])=>y>=0&&x>=0&&y<N&&x<N).map(([y,x])=>y*N+x))}
+  sv.setAttribute('viewBox',`0 0 ${N} ${N}`);sv.innerHTML='';cells=[];
+  const g=document.createElementNS(NS,'g'),tg=document.createElementNS(NS,'g');
+  for(let s=0;s<L;s++){
+    const[r,c]=rc(s);
+    const b=document.createElementNS(NS,'rect');b.setAttribute('x',c);b.setAttribute('y',r);b.setAttribute('width',1.002);b.setAttribute('height',1.002);
+    b.setAttribute('fill',(r+c)%2?'var(--d)':'var(--l)');b.dataset.s=s;g.appendChild(b);
+    const h=document.createElementNS(NS,'rect');h.setAttribute('x',c);h.setAttribute('y',r);h.setAttribute('width',1.002);h.setAttribute('height',1.002);
+    h.setAttribute('class','sh');h.setAttribute('fill-opacity',0);h.style.pointerEvents='none';g.appendChild(h);
+    const t=document.createElementNS(NS,'text');t.setAttribute('x',c+.5);t.setAttribute('y',r+.53);tg.appendChild(t);
+    cells.push({h,t});
+  }
+  for(let i=0;i<N;i++){
+    g.insertAdjacentHTML('beforeend',`<text class="co" x="${i+.94}" y="${N-.08}" text-anchor="end">${FILES[i]}</text><text class="co" x=".06" y="${i+.2}">${N-i}</text>`);
+  }
+  sv.appendChild(g);
+  sv.insertAdjacentHTML('beforeend',`<polyline id="path"/><line id="close"/><g id="marks"></g>`);
+  sv.appendChild(tg);
+  sv.insertAdjacentHTML('beforeend',`<g id="kn" style="display:none"><circle cx="0" cy="0" r=".36"/><text x="0" y=".03">♞︎</text></g>`);
+}
+
+function render(){
+  const cur=mode==='watch'?stack:up;
+  const ord=new Int32Array(L);cur.forEach((s,i)=>ord[s]=i+1);
+  const showN=$('oNum').checked,showO=$('oOnw').checked&&cur.length>0;
+  for(let s=0;s<L;s++){
+    const o=ord[s],{h,t}=cells[s];
+    if(o){const k=L>1?(o-1)/(L-1):0;h.setAttribute('fill-opacity',(.14+.68*k).toFixed(3));t.textContent=showN?o:'';t.setAttribute('class',k>.42?'num on':'num')}
+    else{h.setAttribute('fill-opacity',0);if(showO){let d=0;for(const y of nb[s])if(!ord[y])d++;t.textContent=d}else t.textContent='';t.setAttribute('class','onw')}
+  }
+  const pts=s=>{const[r,c]=rc(s);return[c+.5,r+.5]};
+  $('path').setAttribute('points',$('oPath').checked?cur.map(s=>pts(s).join(',')).join(' '):'');
+  const cl=$('close');
+  if(cur.length===L&&nb[cur[L-1]].includes(cur[0])&&$('oPath').checked){const[a,b]=pts(cur[L-1]),[c,d]=pts(cur[0]);cl.setAttribute('x1',a);cl.setAttribute('y1',b);cl.setAttribute('x2',c);cl.setAttribute('y2',d);cl.style.display=''}else cl.style.display='none';
+  let mk='';
+  const st=mode==='watch'?start:up[0];
+  if(st!==undefined&&st>=0){const[r,c]=rc(st);mk+=`<rect class="startmk" x="${c+.05}" y="${r+.05}" width=".9" height=".9" rx=".08"/>`}
+  if(mode==='play'&&up.length){
+    for(const y of legal()){const[r,c]=rc(y);mk+=`<circle class="mv" cx="${c+.5}" cy="${r+.5}" r=".17"/>`}
+    if(hint>=0){const[r,c]=rc(hint);mk+=`<rect class="hint" x="${c+.08}" y="${r+.08}" width=".84" height=".84" rx=".1"/>`}
+  }
+  $('marks').innerHTML=mk;
+  const kn=$('kn');
+  if(cur.length){const[x,y]=pts(cur[cur.length-1]);kn.style.display='';kn.style.transform=`translate(${x}px,${y}px)`}else kn.style.display='none';
+  const sh=$('sheet');
+  sh.innerHTML=cur.map((s,i)=>`<li${i===cur.length-1?' class="now"':''}><b>${i+1}</b>${nm(s)}</li>`).join('');
+  sh.scrollTop=sh.scrollHeight;
+  status();
+}
+
+function status(){
+  const big=$('big'),msg=$('msg');
+  if(mode==='play'){
+    if(!up.length){big.textContent='Your move';msg.textContent='Click any square to place the knight.';return}
+    const lg=legal();
+    big.textContent=`${up.length} of ${L} squares`;
+    if(up.length===L)msg.textContent=nb[up[L-1]].includes(up[0])?'Perfect — a closed tour! The knight can hop straight back to the start.':'You did it — a complete open tour!';
+    else if(!lg.length)msg.textContent=`Stuck: no unvisited square is in reach. Undo a few moves or start over.`;
+    else msg.textContent=`Dots mark the ${lg.length} legal move${lg.length>1?'s':''}. Hint uses Warnsdorff's rule.`;
+    return;
+  }
+  if(searching)return;
+  big.textContent=`Move ${stack.length} of ${L}`;
+  if(!result){msg.textContent='';return}
+  let m=result.text;
+  if(events.length&&ei<events.length)m=(btSeen?`${fmt(btSeen)} backtrack${btSeen>1?'s':''} so far. `:'')+'Replaying the search…';
+  msg.textContent=m;
+}
+
+function legal(){if(!up.length)return[];const v=new Set(up);return nb[up[up.length-1]].filter(y=>!v.has(y))}
+
+function solve(){
+  const my=++token;pause();events=[];ei=0;stack=[];btSeen=0;result=null;
+  const alg=$('alg').value,closed=$('closed').checked;
+  const[r0,c0]=rc(start);
+  const done=(ok,text,ev)=>{if(my!==token)return;searching=false;result={ok,text};events=ev;ei=0;stack=[];btSeen=0;
+    $('scrub').max=events.length;if(reduce){seek(events.length);render()}else play()};
+  if(closed&&N%2)return done(false,`Closed tours are impossible on odd boards: a tour has ${L} squares, an odd number, but every knight move switches colour.`,[start]);
+  if(N%2&&(r0+c0)%2)return done(false,`No tour can start on ${nm(start)}. On a ${N} × ${N} board there's one more square of the corner colour, and a tour that alternates colours must start and end on it. Pick a square the same colour as a corner.`,[start]);
+  searching=true;render();$('big').textContent='Searching…';$('msg').textContent='';
+  run(start,closed?1.5e6:2e7,false);
+  function run(s0,LIM,rotated){
+    const ctr=(N-1)/2,dist=s=>{const[r,c]=rc(s);return(r-ctr)**2+(c-ctr)**2};
+    const vis=new Uint8Array(L);vis[s0]=1;const path=[s0],ev=[s0];let nodes=0,bt=0,trunc=false;
+    const deg=x=>{let d=0;for(const y of nb[x])if(!vis[y])d++;return d};
+    const ord=s=>{let a=nb[s].filter(x=>!vis[x]);if(alg!=='naive')a=a.map((x,i)=>[deg(x),-dist(x),i,x]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]||p[2]-q[2]).map(p=>p[3]);if(alg==='greedy')a=a.slice(0,1);return a};
+    const cand=[ord(s0)],ix=[0];
+    const rec=e=>{if(ev.length<4e5)ev.push(e);else trunc=true};
+    const finish=(ok,why)=>{
+      if(why==='limit'&&closed&&!rotated&&alg!=='naive'&&s0!==(N-1)*N){return run((N-1)*N,2e7,true)}
+      let text,out=trunc?path.slice():ev;
+      const stats=`${fmt(nodes)} moves tried, ${fmt(bt)} backtracks.`;
+      if(ok&&rotated){const i=path.indexOf(start);const p=path.slice(i).concat(path.slice(0,i));out=p;text=`Found a closed tour. Searching from ${nm(start)} was slow, so the computer found a loop from ${nm(s0)} and rotated it to start at your square.`}
+      else if(ok)text=`Found ${closed?'a closed':'an open'} tour from ${nm(start)}. ${stats}`+(trunc?' The search was too long to replay, so you’re seeing the final tour.':'');
+      else if(why==='dead')text=`Warnsdorff's rule got stuck after ${path.length} of ${L} squares. Switch to “Warnsdorff + backtracking” to rescue it.`;
+      else if(why==='notclosed')text=`Warnsdorff's rule covered every square, but the last one isn't a knight's move from the start, so the tour isn't closed. Add backtracking to fix it.`;
+      else if(why==='none')text=`No tour exists from ${nm(start)}. The search checked every possibility. ${stats}`;
+      else{text=`Gave up after ${stats} Plain backtracking explodes on big boards. Try Warnsdorff + backtracking.`;out=trunc?path.slice():ev}
+      done(ok,text,out);
+    };
+    const chunk=()=>{
+      if(my!==token)return;
+      const t0=performance.now();
+      while(performance.now()-t0<25){for(let k=0;k<3000;k++){
+        if(path.length===L){if(!closed||nb[path[L-1]].includes(s0))return finish(true);if(alg==='greedy')return finish(false,'notclosed')}
+        else if(!(closed&&alg!=='greedy'&&path.length>1&&path.length<L-1&&!nb[s0].some(y=>!vis[y]))){
+          const top=cand[cand.length-1],i=ix[ix.length-1];
+          if(i<top.length){ix[ix.length-1]++;const x=top[i];if(vis[x])continue;vis[x]=1;path.push(x);cand.push(ord(x));ix.push(0);nodes++;rec(x);continue}
+        }
+        if(alg==='greedy')return finish(false,'dead');
+        if(path.length===1)return finish(false,'none');
+        const s=path.pop();vis[s]=0;cand.pop();ix.pop();bt++;rec(-s-1);
+        if(nodes>LIM)return finish(false,'limit');
+      }}
+      $('msg').textContent=`${fmt(nodes)} moves tried, ${fmt(bt)} backtracks…`;
+      setTimeout(chunk,0);
+    };
+    chunk();
+  }
+}
+
+function apply(e){if(e>=0)stack.push(e);else{stack.pop();btSeen++}}
+function unapply(e){if(e>=0)stack.pop();else{stack.push(-e-1);btSeen--}}
+function seek(t){t=Math.max(0,Math.min(events.length,t));while(ei<t)apply(events[ei++]);while(ei>t)unapply(events[--ei]);$('scrub').value=ei}
+const spd=()=>10**(+$('speed').value/100*3.6);
+function showSpd(){const v=spd();$('spdTxt').textContent=`· ${v<10?v.toFixed(1):fmt(Math.round(v))} moves/sec`}
+function play(){if(searching||!events.length)return;if(ei>=events.length)seek(0);playing=true;acc=0;lastT=performance.now();$('playBtn').textContent='Pause';requestAnimationFrame(tick)}
+function pause(){playing=false;$('playBtn').textContent='Play'}
+function tick(t){
+  if(!playing)return;
+  acc+=Math.min(t-lastT,100)*spd()/1000;lastT=t;
+  const n=Math.floor(acc);acc-=n;
+  if(n){seek(ei+n);render()}
+  if(ei>=events.length){pause();render();return}
+  requestAnimationFrame(tick);
+}
+
+function setMode(m){
+  mode=m;pause();hint=-1;
+  $('tWatch').setAttribute('aria-pressed',m==='watch');$('tPlay').setAttribute('aria-pressed',m==='play');
+  document.querySelectorAll('.watch').forEach(e=>e.hidden=m!=='watch');
+  document.querySelectorAll('.play').forEach(e=>e.hidden=m!=='play');
+  render();
+}
+
+sv.addEventListener('click',e=>{
+  const s=e.target.dataset&&e.target.dataset.s;if(s===undefined)return;const sq=+s;
+  if(mode==='watch'){start=sq;solve();return}
+  hint=-1;
+  if(!up.length)up=[sq];
+  else if(legal().includes(sq))up.push(sq);
+  else{sv.classList.remove('bad');void sv.offsetWidth;sv.classList.add('bad')}
+  render();
+});
+$('tWatch').onclick=()=>setMode('watch');
+$('tPlay').onclick=()=>setMode('play');
+$('size').onchange=()=>{setup(+$('size').value);start=(N-1)*N;up=[];hint=-1;solve();render()};
+$('alg').onchange=solve;$('closed').onchange=solve;
+$('rand').onclick=()=>{start=Math.floor(Math.random()*L);solve()};
+$('playBtn').onclick=()=>playing?pause():play();
+$('first').onclick=()=>{pause();seek(0);render()};
+$('last').onclick=()=>{pause();seek(events.length);render()};
+$('back').onclick=()=>{pause();seek(ei-1);render()};
+$('fwd').onclick=()=>{pause();seek(ei+1);render()};
+$('scrub').oninput=()=>{pause();seek(+$('scrub').value);render()};
+$('speed').oninput=showSpd;
+['oNum','oPath','oOnw'].forEach(id=>$(id).onchange=render);
+$('undo').onclick=()=>{up.pop();hint=-1;render()};
+$('reset').onclick=()=>{up=[];hint=-1;render()};
+$('hintBtn').onclick=()=>{
+  const lg=legal();if(!lg.length){hint=-1;render();return}
+  const v=new Set(up),d=y=>nb[y].filter(z=>!v.has(z)&&z!==y).length;
+  hint=lg.slice().sort((a,b)=>d(a)-d(b))[0];render();
+};
+document.addEventListener('keydown',e=>{
+  if(mode!=='watch'||/INPUT|SELECT|BUTTON/.test(e.target.tagName))return;
+  if(e.key===' '){e.preventDefault();playing?pause():play()}
+  else if(e.key==='ArrowRight'){pause();seek(ei+1);render()}
+  else if(e.key==='ArrowLeft'){pause();seek(ei-1);render()}
+});
+
+setup(8);showSpd();render();solve();
+}
+</script>
+</body></html>
